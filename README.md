@@ -14,17 +14,29 @@ PC stands and what to do.
 ## Run it
 
 **Easiest:** download the ZIP (green **Code** button > **Download ZIP**), unpack it and double-click
-**`Run Secure Boot check.cmd`**. It asks for Administrator rights and opens the report in your browser.
+**`Run Secure Boot check.cmd`**. It asks for Administrator rights, explains the result in plain words,
+saves the HTML report next to the script and opens it in your browser.
 
 **From PowerShell** (as Administrator):
 
 ```powershell
 Unblock-File .\Test-SecureBootCerts.ps1
-powershell -ExecutionPolicy Bypass -File .\Test-SecureBootCerts.ps1 -Open
+.\Test-SecureBootCerts.ps1
 ```
 
-The report is saved on your Desktop (`SecureBootCheck-<PC>-<date>.html`). Use `-OutputPath <folder>`
-to save it elsewhere, `-NoReport` for the console only, and `-PassThru` to get the result as an object.
+It returns one object. A short set of properties is shown; all of them are there:
+
+```powershell
+.\Test-SecureBootCerts.ps1 | Format-List *          # every field
+(.\Test-SecureBootCerts.ps1).Verdict                # just the verdict word
+.\Test-SecureBootCerts.ps1 -Explain                 # plain words + what to do (no object returned)
+.\Test-SecureBootCerts.ps1 -Report -Open            # HTML report in the current folder, opened
+.\Test-SecureBootCerts.ps1 -OutputPath C:\Reports   # HTML report in that folder
+```
+
+`SecureBootCheck-<PC>-<date>.html` is only written with `-Report`, `-OutputPath` or `-Open`.
+Without Administrator rights it still reads whether Secure Boot is on, warns, and returns verdict `CHECK`
+when the certificates could not be read.
 
 ## What the result means
 

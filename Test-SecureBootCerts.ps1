@@ -7,7 +7,7 @@
     PCs that do not get the 2023 replacements keep starting, but they no longer receive security
     fixes for the Windows boot manager and Secure Boot.
 
-    This script checks the local computer and tells you in plain words where it stands:
+    This script checks the local computer:
       - Firmware type (UEFI / Legacy BIOS), Secure Boot on/off, Setup Mode, keys provisioned
       - "Microsoft Corporation KEK 2K CA 2023" in the KEK
       - "Windows UEFI CA 2023", "Microsoft UEFI CA 2023" and "Microsoft Option ROM UEFI CA 2023" in the DB
@@ -15,33 +15,42 @@
         and the latest Secure Boot servicing event (TPM-WMI)
       - TPM, system disk partition style (GPT/MBR), BitLocker on the system drive
       - BIOS vendor, version and date
-    It prints a verdict with what to do next and saves an HTML report.
+    It returns one object with a Verdict (READY, PARTIAL, ACTION, SB-OFF, LEGACY, CHECK), a plain-words
+    Summary and WhatToDo steps. A short set of properties is shown by default; all of them are there
+    (pipe to Format-List * or Export-Csv). -Explain prints the result in plain words, -Report saves an HTML report.
 
     Read-only. Changes nothing in the firmware, Secure Boot variables, registry or Windows.
 
+.PARAMETER Explain
+    Also print the result in plain words, with what to do next.
+
+.PARAMETER Report
+    Save an HTML report (in the current folder, or in -OutputPath).
+
 .PARAMETER OutputPath
-    Folder for the HTML report. Default: your Desktop.
+    Folder for the HTML report. Default: the current folder. Giving it turns on -Report.
 
 .PARAMETER Open
-    Open the HTML report in the browser when done.
-
-.PARAMETER NoReport
-    Do not write the HTML report, only show the result in the console.
+    Open the HTML report in the browser when done. Turns on -Report.
 
 .PARAMETER PassThru
-    Also return the result object to the pipeline.
+    With -Explain, also return the result object (without -Explain it is always returned).
 
 .EXAMPLE
     .\Test-SecureBootCerts.ps1
-    Checks this PC (run PowerShell as Administrator) and saves the report on the Desktop.
+    Checks this PC (run PowerShell as Administrator) and returns the result object.
 
 .EXAMPLE
-    .\Test-SecureBootCerts.ps1 -Open
-    Same, and opens the report in the browser.
+    .\Test-SecureBootCerts.ps1 -Explain -Report -Open
+    Prints the result in plain words, saves an HTML report in the current folder and opens it.
 
 .EXAMPLE
-    (.\Test-SecureBootCerts.ps1 -NoReport -PassThru).Verdict
-    Returns only the verdict word (READY, PARTIAL, ACTION, SB-OFF, LEGACY, CHECK).
+    (.\Test-SecureBootCerts.ps1).Verdict
+    Returns only the verdict word.
+
+.EXAMPLE
+    .\Test-SecureBootCerts.ps1 | Select-Object * -ExcludeProperty Notes, WhatToDo | Export-Csv sb.csv -NoTypeInformation
+    Saves all fields to a CSV file.
 
 .NOTES
     Free Secure Boot check by Fixmaple - https://fixmaple.com
@@ -53,13 +62,19 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$OutputPath = [Environment]::GetFolderPath('Desktop'),
+    [switch]$Explain,
+    [switch]$Report,
+    [string]$OutputPath,
     [switch]$Open,
-    [switch]$NoReport,
-    [switch]$PassThru
+    [switch]$PassThru,
+    # Kept so 1.0.x command lines still work: there is no report by default now
+
+    [Parameter(DontShow = $true)][switch]$NoReport
 )
 
-$ToolVersion = '1.0.2'
+$ToolVersion = '1.1.0'
+if ($OutputPath -or $Open) { $Report = $true }
+if (-not $OutputPath) { $OutputPath = (Get-Location -PSProvider FileSystem).Path }
 
 # Reads a Secure Boot variable. Returns the raw bytes, an empty array when the variable is not
 # defined (keys cleared / Setup Mode), or $null when it cannot be read at all (Legacy BIOS, no rights).
@@ -225,10 +240,29 @@ $result = [pscustomobject]@{
     WhatToDo         = @($todo)
     Elevated         = $elevated
 }
+# Show a short set of properties by default (no format file needed); Format-List * shows them all
+$shown = [string[]]@('ComputerName', 'Verdict', 'SecureBoot', 'KEK_2023', 'DB_WindowsCA2023', 'Summary')
+$result | Add-Member -MemberType MemberSet -Name PSStandardMembers -Value ([System.Management.Automation.PSMemberInfo[]]@(
+    New-Object System.Management.Automation.PSPropertySet('DefaultDisplayPropertySet', $shown)))
 
-# ---- Console ----
-$colors = @{ READY = 'Green'; PARTIAL = 'Yellow'; ACTION = 'Red'; 'SB-OFF' = 'Yellow'; LEGACY = 'Cyan'; CHECK = 'Gray' }
 function Format-YesNo($v) { if ($null -eq $v) { '-' } elseif ($v -is [bool]) { if ($v) { 'Yes' } else { 'No' } } else { [string]$v } }
+$lines = [ordered]@{
+    'Firmware'                    = $firmware
+    'Secure Boot on'              = Format-YesNo $sbEnabled
+    'KEK 2K CA 2023'              = Format-YesNo $kek2023
+    'Windows UEFI CA 2023 (DB)'   = Format-YesNo $db2023
+    'Microsoft UEFI CA 2023 (DB)' = Format-YesNo $dbUefi23
+    '2023 boot manager'           = Format-YesNo $bootMgr2023
+    'TPM'                         = $(if ($tpmVersion) { $tpmVersion } else { Format-YesNo $tpmPresent })
+    'BitLocker'                   = Format-YesNo $bitlocker
+    'BIOS'                        = ('{0} {1} {2}' -f $result.BIOSVendor, $result.BIOSVersion, $result.BIOSDate).Trim()
+}
+
+# ---- Plain words (-Explain) ----
+if (-not $Explain) {
+    if (-not $elevated) { Write-Warning 'Not running as Administrator: the certificates, TPM and BitLocker cannot be read. Run PowerShell as administrator.' }
+} else {
+$colors = @{ READY = 'Green'; PARTIAL = 'Yellow'; ACTION = 'Red'; 'SB-OFF' = 'Yellow'; LEGACY = 'Cyan'; CHECK = 'Gray' }
 Write-Host ''
 Write-Host '  Secure Boot certificate check' -ForegroundColor White
 Write-Host ('  ' + $env:COMPUTERNAME + $(if ($result.Windows) { ' - ' + $result.Windows } else { '' })) -ForegroundColor DarkGray
@@ -241,27 +275,18 @@ Write-Host ''
 Write-Host '  Result: ' -NoNewline; Write-Host $verdict -ForegroundColor $colors[$verdict]
 Write-Host "  $summary"
 Write-Host ''
-$lines = [ordered]@{
-    'Firmware'                    = $firmware
-    'Secure Boot on'              = Format-YesNo $sbEnabled
-    'KEK 2K CA 2023'              = Format-YesNo $kek2023
-    'Windows UEFI CA 2023 (DB)'   = Format-YesNo $db2023
-    'Microsoft UEFI CA 2023 (DB)' = Format-YesNo $dbUefi23
-    '2023 boot manager'           = Format-YesNo $bootMgr2023
-    'TPM'                         = $(if ($tpmVersion) { $tpmVersion } else { Format-YesNo $tpmPresent })
-    'BitLocker'                   = Format-YesNo $bitlocker
-    'BIOS'                        = ('{0} {1} {2}' -f $result.BIOSVendor, $result.BIOSVersion, $result.BIOSDate).Trim()
-}
 foreach ($k in $lines.Keys) { Write-Host ('  {0,-29} {1}' -f $k, $lines[$k]) }
 if ($notes.Count) { Write-Host ''; foreach ($n in $notes) { Write-Host "  Note: $n" -ForegroundColor DarkYellow } }
 if ($todo.Count) {
     Write-Host ''; Write-Host '  What to do:' -ForegroundColor White
     $i = 0; foreach ($t in $todo) { $i++; Write-Host "  $i. $t" }
 }
+}
 
-# ---- HTML report ----
-if (-not $NoReport) {
+# ---- HTML report (-Report) ----
+if ($Report) {
     if (-not (Test-Path -LiteralPath $OutputPath)) { New-Item -ItemType Directory -Path $OutputPath -Force | Out-Null }
+    $OutputPath = (Resolve-Path -LiteralPath $OutputPath).ProviderPath
     $htmlPath = Join-Path $OutputPath ('SecureBootCheck-{0}-{1}.html' -f $env:COMPUTERNAME, (Get-Date -Format 'yyyyMMdd-HHmm'))
     function ConvertTo-Html5([string]$s) { [System.Net.WebUtility]::HtmlEncode($s) }
     $hex = @{ READY = '#1a7f37'; PARTIAL = '#9a6700'; ACTION = '#b42318'; 'SB-OFF' = '#9a6700'; LEGACY = '#0969da'; CHECK = '#57606a' }
@@ -302,6 +327,10 @@ Free tool by <a href="https://fixmaple.com">Fixmaple</a> v$ToolVersion &middot; 
     Write-Host "  Report: $htmlPath" -ForegroundColor DarkGray
     if ($Open) { Start-Process $htmlPath }
 }
-Write-Host '  Free tool by Fixmaple - https://fixmaple.com' -ForegroundColor DarkGray
-Write-Host ''
-if ($PassThru) { $result }
+if ($Explain) {
+    Write-Host '  Free tool by Fixmaple - https://fixmaple.com' -ForegroundColor DarkGray
+    Write-Host ''
+    if ($PassThru) { $result }   # -Explain prints instead of returning, unless -PassThru
+} else {
+    $result
+}
