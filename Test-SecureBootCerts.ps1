@@ -59,14 +59,14 @@ param(
     [switch]$PassThru
 )
 
-$ToolVersion = '1.0.0'
+$ToolVersion = '1.0.1'
 
 # Reads a Secure Boot variable. Returns the raw bytes, an empty array when the variable is not
 # defined (keys cleared / Setup Mode), or $null when it cannot be read at all (Legacy BIOS, no rights).
 function Get-UefiVarBytes([string]$Name) {
     try {
         $var = Get-SecureBootUEFI -Name $Name -ErrorAction Stop
-        if ($var.Bytes) { return , [byte[]]$var.Bytes }
+        if ($null -ne $var.Bytes -and $var.Bytes.Length -gt 0) { return , [byte[]]$var.Bytes }  # a single 0 byte (SetupMode off) is falsy in PowerShell
         return , [byte[]]@()
     } catch {
         # 0xC0000100 = STATUS_VARIABLE_NOT_FOUND: the store exists but is empty
