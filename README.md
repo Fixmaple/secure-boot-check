@@ -1,0 +1,64 @@
+# Secure Boot certificate check (2026)
+
+Does your Windows PC have the **new 2023 Secure Boot certificates**?
+
+Microsoft's original Secure Boot certificates from 2011 expire between **June and October 2026**.
+PCs that do not get the 2023 replacements keep starting, but they no longer receive security fixes
+for the Windows boot manager and Secure Boot. This free script tells you in plain words where your
+PC stands and what to do.
+
+- Read-only: changes nothing in the firmware, Secure Boot, the registry or Windows.
+- One file, no install. Windows PowerShell 5.1 and PowerShell 7.
+- Works on any Windows display language.
+
+## Run it
+
+**Easiest:** download the ZIP (green **Code** button > **Download ZIP**), unpack it and double-click
+**`Run Secure Boot check.cmd`**. It asks for Administrator rights and opens the report in your browser.
+
+**From PowerShell** (as Administrator):
+
+```powershell
+Unblock-File .\Test-SecureBootCerts.ps1
+powershell -ExecutionPolicy Bypass -File .\Test-SecureBootCerts.ps1 -Open
+```
+
+The report is saved on your Desktop (`SecureBootCheck-<PC>-<date>.html`). Use `-OutputPath <folder>`
+to save it elsewhere, `-NoReport` for the console only, and `-PassThru` to get the result as an object.
+
+## What the result means
+
+| Result | Meaning | What to do |
+|---|---|---|
+| **READY** | Secure Boot is on and the 2023 certificates are installed. | Nothing. |
+| **PARTIAL** | Only part of the 2023 certificates is installed (often the KEK is missing). | Install all Windows updates, restart twice, update the BIOS/UEFI from the PC maker. |
+| **ACTION** | Secure Boot is on, but no 2023 certificates yet. | Install all Windows updates and restart twice. If still missing, update the BIOS/UEFI. |
+| **SB-OFF** | Secure Boot is turned off. Windows does not install the new certificates. | Leave it to a technician if you do not know why it is off. |
+| **LEGACY** | The PC starts in old BIOS mode; Secure Boot is not used. | Nothing urgent. |
+| **CHECK** | The Secure Boot data could not be read. | Run again as Administrator. |
+
+If BitLocker is on, the script reminds you to save your recovery key before any BIOS update or Secure Boot change.
+
+## What it checks
+
+- Firmware type (UEFI / Legacy BIOS), Secure Boot on/off, Setup Mode, whether keys are provisioned
+- `Microsoft Corporation KEK 2K CA 2023` in the KEK
+- `Windows UEFI CA 2023`, `Microsoft UEFI CA 2023` and `Microsoft Option ROM UEFI CA 2023` in the DB
+- Windows servicing status of the certificate update (`UEFICA2023Status`, `UEFICA2023Error`,
+  `WindowsUEFICA2023Capable`) and the latest Secure Boot event (TPM-WMI)
+- TPM, system disk (GPT/MBR), BitLocker on the system drive, BIOS vendor / version / date
+
+Certificate names and registry values follow Microsoft
+[KB5062710](https://support.microsoft.com/help/5062710) and
+[KB5068202](https://support.microsoft.com/help/5068202).
+Always check Microsoft's current guidance before changing firmware or Secure Boot settings.
+
+## Many PCs, or more than Secure Boot?
+
+This free version checks the PC it runs on. **[Fixmaple](https://fixmaple.com)** checks a whole office over
+the network (CSV + HTML report), and fixes the common PC problems in a few clicks: no internet, printer,
+sound, camera, Windows Update stuck, slow PC, full disk.
+
+## License
+
+MIT - see [LICENSE](LICENSE). Made by a sysadmin from Bulgaria.
