@@ -59,7 +59,7 @@ param(
     [switch]$PassThru
 )
 
-$ToolVersion = '1.0.1'
+$ToolVersion = '1.0.2'
 
 # Reads a Secure Boot variable. Returns the raw bytes, an empty array when the variable is not
 # defined (keys cleared / Setup Mode), or $null when it cannot be read at all (Legacy BIOS, no rights).
@@ -232,6 +232,11 @@ function Format-YesNo($v) { if ($null -eq $v) { '-' } elseif ($v -is [bool]) { i
 Write-Host ''
 Write-Host '  Secure Boot certificate check' -ForegroundColor White
 Write-Host ('  ' + $env:COMPUTERNAME + $(if ($result.Windows) { ' - ' + $result.Windows } else { '' })) -ForegroundColor DarkGray
+if (-not $elevated) {
+    Write-Host ''
+    Write-Host '  !! Not running as Administrator: the certificates, TPM and BitLocker cannot be read.' -ForegroundColor Black -BackgroundColor Yellow
+    Write-Host '     Run PowerShell as administrator, or double-click "Run Secure Boot check.cmd".' -ForegroundColor Yellow
+}
 Write-Host ''
 Write-Host '  Result: ' -NoNewline; Write-Host $verdict -ForegroundColor $colors[$verdict]
 Write-Host "  $summary"
@@ -265,6 +270,7 @@ if (-not $NoReport) {
         'Servicing status' = Format-YesNo $servicing; 'Servicing error' = Format-YesNo $svcError; 'Last Secure Boot event' = Format-YesNo $lastEvent
         'System disk' = Format-YesNo $partStyle; 'Run as Administrator' = Format-YesNo $elevated }
     $rows += foreach ($k in $more.Keys) { "<tr><th>$(ConvertTo-Html5 $k)</th><td>$(ConvertTo-Html5 ([string]$more[$k]))</td></tr>" }
+    $adminHtml = if (-not $elevated) { '<p class="admin">Not run as Administrator: the certificates, TPM and BitLocker could not be read. Run it again as administrator, or double-click "Run Secure Boot check.cmd".</p>' } else { '' }
     $noteHtml = if ($notes.Count) { '<ul class="notes">' + (($notes | ForEach-Object { "<li>$(ConvertTo-Html5 $_)</li>" }) -join '') + '</ul>' } else { '' }
     $todoHtml = if ($todo.Count) { '<h2>What to do</h2><ol>' + (($todo | ForEach-Object { "<li>$(ConvertTo-Html5 $_)</li>" }) -join '') + '</ol>' } else { '' }
     $html = @"
@@ -276,10 +282,11 @@ h1{font-size:22px;margin:0} h2{font-size:16px;margin:22px 0 8px} .muted{color:#6
 .summary{font-size:16px;margin:4px 0 6px} table{border-collapse:collapse;width:100%;font-size:14px;margin-top:8px}
 th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #eaeef2} th{font-weight:500;color:#57606a;width:52%}
 ol li,ul li{margin:5px 0} ul.notes{color:#9a6700} .foot{margin-top:26px;font-size:13px;color:#6e7781;border-top:1px solid #eaeef2;padding-top:14px}
-a{color:#0969da}
+a{color:#0969da} .admin{background:#fff8c5;border:1px solid #d4a72c;border-radius:8px;padding:10px 14px;color:#4d3800}
 </style></head><body><div class="wrap">
 <h1>Secure Boot certificate check</h1>
 <div class="muted">$(ConvertTo-Html5 $env:COMPUTERNAME) &middot; $(ConvertTo-Html5 ([string]$result.Windows)) &middot; $(Get-Date -Format 'yyyy-MM-dd HH:mm')</div>
+$adminHtml
 <div class="verdict">$verdict</div>
 <p class="summary">$(ConvertTo-Html5 $summary)</p>
 $noteHtml
