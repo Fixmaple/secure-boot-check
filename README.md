@@ -38,6 +38,17 @@ It returns one object. A short set of properties is shown; all of them are there
 Without Administrator rights it still reads whether Secure Boot is on, warns, and returns verdict `CHECK`
 when the certificates could not be read.
 
+**"Missing" vs "could not be read":** `UefiRead` is `OK`, `NotAdmin`, `NotUEFI` or `Failed`, and
+`UefiReadError` holds the error code and message when the firmware refused the read. A certificate field
+(`KEK_2023`, `DB_WindowsCA2023`, ...) is `$false` only when the list was read and the certificate is not in it;
+it is empty (`$null`) when the list could not be read, and the verdict is then `CHECK`, never `ACTION`.
+Useful when an RMM tool runs the script as SYSTEM:
+
+```powershell
+$r = .\Test-SecureBootCerts.ps1
+if ($r.UefiRead -ne 'OK') { "Could not read: $($r.UefiRead) $($r.UefiReadError)" } else { $r.Verdict }
+```
+
 ## What the result means
 
 | Result | Meaning | What to do |
@@ -47,7 +58,7 @@ when the certificates could not be read.
 | **ACTION** | Secure Boot is on, but no 2023 certificates yet. | Install all Windows updates and restart twice. If still missing, update the BIOS/UEFI. |
 | **SB-OFF** | Secure Boot is turned off. Windows does not install the new certificates. | Leave it to a technician if you do not know why it is off. |
 | **LEGACY** | The PC starts in old BIOS mode; Secure Boot is not used. | Nothing urgent. |
-| **CHECK** | The Secure Boot data could not be read. | Run again as Administrator. |
+| **CHECK** | The Secure Boot data could not be read (see `UefiRead`). | Run again as Administrator. If it still fails, update the BIOS/UEFI. |
 
 If BitLocker is on, the script reminds you to save your recovery key before any BIOS update or Secure Boot change.
 

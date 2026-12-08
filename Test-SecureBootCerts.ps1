@@ -17,7 +17,9 @@
       - BIOS vendor, version and date
     It returns one object with a Verdict (READY, PARTIAL, ACTION, SB-OFF, LEGACY, CHECK), a plain-words
     Summary and WhatToDo steps. A short set of properties is shown by default; all of them are there
-    (pipe to Format-List * or Export-Csv). -Explain prints the result in plain words, -Report saves an HTML report.
+    (pipe to Format-List * or Export-Csv). UefiRead (OK, NotAdmin, NotUEFI, Failed) and UefiReadError
+    tell "certificate missing" apart from "could not be read", e.g. when run under SYSTEM by an RMM tool.
+    -Explain prints the result in plain words, -Report saves an HTML report.
 
     Read-only. Changes nothing in the firmware, Secure Boot variables, registry or Windows.
 
@@ -72,12 +74,14 @@ param(
     [Parameter(DontShow = $true)][switch]$NoReport
 )
 
-$ToolVersion = '1.1.0'
+$ToolVersion = '1.2.0'
 if ($OutputPath -or $Open) { $Report = $true }
 if (-not $OutputPath) { $OutputPath = (Get-Location -PSProvider FileSystem).Path }
 
 # Reads a Secure Boot variable. Returns the raw bytes, an empty array when the variable is not
-# defined (keys cleared / Setup Mode), or $null when it cannot be read at all (Legacy BIOS, no rights).
+# defined (keys cleared / Setup Mode), or $null when it cannot be read at all (Legacy BIOS, no rights,
+# firmware refused). Why a read failed is kept in $script:UefiErrors for the UefiReadError field.
+$script:UefiErrors = New-Object System.Collections.Generic.List[string]
 function Get-UefiVarBytes([string]$Name) {
     try {
         $var = Get-SecureBootUEFI -Name $Name -ErrorAction Stop
@@ -86,6 +90,7 @@ function Get-UefiVarBytes([string]$Name) {
     } catch {
         # 0xC0000100 = STATUS_VARIABLE_NOT_FOUND: the store exists but is empty
         if ($_.Exception.Message -match '0xC0000100') { return , [byte[]]@() }
+        if ($Name -in @('KEK', 'db')) { $script:UefiErrors.Add(('{0}: 0x{1:X8} {2}' -f $Name, $_.Exception.HResult, $_.Exception.Message.Trim())) }
         return $null
     }
 }
@@ -124,6 +129,9 @@ if ($null -ne $sm -and $sm.Length -gt 0) { $setupMode = [bool]$sm[0] }
 $pkBytes  = Get-UefiVarBytes 'PK'
 $kekBytes = Get-UefiVarBytes 'KEK'
 $dbBytes  = Get-UefiVarBytes 'db'
+# Could the certificate lists be read? Keeps "missing" apart from "could not look" (RMM / SYSTEM runs)
+$uefiRead = if ($firmware -eq 'Legacy') { 'NotUEFI' } elseif ($null -ne $kekBytes -and $null -ne $dbBytes) { 'OK' } elseif (-not $elevated) { 'NotAdmin' } else { 'Failed' }
+$uefiReadError = if ($uefiRead -eq 'Failed' -and $script:UefiErrors.Count) { $script:UefiErrors -join '; ' } else { $null }
 $keysEmpty = ($null -ne $pkBytes -and $pkBytes.Length -eq 0 -and $null -ne $kekBytes -and $kekBytes.Length -eq 0 -and $null -ne $dbBytes -and $dbBytes.Length -eq 0)
 
 $kek2023   = Test-Contains $kekBytes 'Microsoft Corporation KEK 2K CA 2023'   # replaces Microsoft Corporation KEK CA 2011
@@ -183,6 +191,12 @@ if ($firmware -eq 'Legacy') {
     $verdict = 'CHECK'
     $summary = 'Secure Boot is on, but the certificates can only be read as Administrator.'
     $todo.Add('Run the check again as Administrator (right-click PowerShell > Run as administrator, or double-click "Run Secure Boot check.cmd").')
+} elseif ($sbEnabled -eq $true -and $uefiRead -ne 'OK') {
+    $verdict = 'CHECK'
+    $summary = 'Secure Boot is on, but Windows could not read the certificate lists (KEK / DB) from the firmware, so it is not known whether the 2023 certificates are there.'
+    if ($uefiReadError) { $notes.Add("Read error: $uefiReadError") }
+    $todo.Add('Restart the PC and run the check again as Administrator.')
+    $todo.Add('If it still fails, the firmware may block reading these variables: look for a BIOS/UEFI update from the PC maker.')
 } elseif ($sbEnabled -eq $true) {
     if ($db2023 -eq $true -and $kek2023 -eq $true) {
         $verdict = 'READY'
@@ -220,6 +234,8 @@ $result = [pscustomobject]@{
     Windows          = if ($os) { '{0} (build {1})' -f $os.Caption, $os.BuildNumber } else { $null }
     Firmware         = $firmware
     SecureBoot       = $sbEnabled
+    UefiRead         = $uefiRead
+    UefiReadError    = $uefiReadError
     SetupMode        = $setupMode
     KEK_2023         = $kek2023
     DB_WindowsCA2023 = $db2023
@@ -248,6 +264,7 @@ $result | Add-Member -MemberType MemberSet -Name PSStandardMembers -Value ([Syst
 function Format-YesNo($v) { if ($null -eq $v) { '-' } elseif ($v -is [bool]) { if ($v) { 'Yes' } else { 'No' } } else { [string]$v } }
 $lines = [ordered]@{
     'Firmware'                    = $firmware
+    'Certificates read'           = $(switch ($uefiRead) { 'OK' { 'Yes' } 'NotAdmin' { 'No (not Administrator)' } 'NotUEFI' { '-' } default { 'No (firmware read failed)' } })
     'Secure Boot on'              = Format-YesNo $sbEnabled
     'KEK 2K CA 2023'              = Format-YesNo $kek2023
     'Windows UEFI CA 2023 (DB)'   = Format-YesNo $db2023
