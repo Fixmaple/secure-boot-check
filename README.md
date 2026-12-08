@@ -65,6 +65,15 @@ Certificate names and registry values follow Microsoft
 [KB5068202](https://support.microsoft.com/help/5068202).
 Always check Microsoft's current guidance before changing firmware or Secure Boot settings.
 
+## See also: Microsoft's own scripts (for fleets)
+
+Recent Windows updates put Microsoft's sample scripts in `C:\Windows\SecureBoot\ExampleRolloutScripts`
+(also at [aka.ms/getsecureboot](https://aka.ms/getsecureboot), "Deployment and Monitoring Samples").
+`Detect-SecureBootCertUpdateStatus.ps1` collects the status as JSON for Intune / GPO, and
+`Aggregate-SecureBootData.ps1` and the orchestrator scripts help with a managed rollout.
+For many managed PCs, start there. This script is for one PC and a person reading the result:
+a plain verdict, what to do next, and the BitLocker recovery key reminder.
+
 ## Many PCs, or more than Secure Boot?
 
 This free version checks the PC it runs on. **[Fixmaple](https://fixmaple.com)** checks a whole office over
