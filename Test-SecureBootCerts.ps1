@@ -74,14 +74,14 @@ param(
     [Parameter(DontShow = $true)][switch]$NoReport
 )
 
-$ToolVersion = '1.2.0'
+$ToolVersion = '1.2.1'
 if ($OutputPath -or $Open) { $Report = $true }
 if (-not $OutputPath) { $OutputPath = (Get-Location -PSProvider FileSystem).Path }
 
 # Reads a Secure Boot variable. Returns the raw bytes, an empty array when the variable is not
 # defined (keys cleared / Setup Mode), or $null when it cannot be read at all (Legacy BIOS, no rights,
 # firmware refused). Why a read failed is kept in $script:UefiErrors for the UefiReadError field.
-$script:UefiErrors = New-Object System.Collections.Generic.List[string]
+[System.Collections.Generic.List[string]] $script:UefiErrors = @()
 function Get-UefiVarBytes([string]$Name) {
     try {
         $var = Get-SecureBootUEFI -Name $Name -ErrorAction Stop
@@ -101,7 +101,7 @@ function Test-Contains($Bytes, [string]$Pattern) {
     return ([System.Text.Encoding]::ASCII.GetString($Bytes) -match [regex]::Escape($Pattern))
 }
 
-$elevated = (New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$elevated = ([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $bios = Get-CimInstance Win32_BIOS -ErrorAction SilentlyContinue
 $os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue
 
@@ -176,8 +176,8 @@ try {
 
 # Verdict, a plain explanation and what to do
 $verdict = 'CHECK'
-$notes = New-Object System.Collections.Generic.List[string]
-$todo = New-Object System.Collections.Generic.List[string]
+[System.Collections.Generic.List[string]] $notes = @()
+[System.Collections.Generic.List[string]] $todo = @()
 if ($firmware -eq 'Legacy') {
     $verdict = 'LEGACY'
     $summary = 'This PC starts in the old BIOS (Legacy) mode, so Secure Boot is not used and the certificate expiry does not stop it from starting.'
@@ -259,7 +259,7 @@ $result = [pscustomobject]@{
 # Show a short set of properties by default (no format file needed); Format-List * shows them all
 $shown = [string[]]@('ComputerName', 'Verdict', 'SecureBoot', 'KEK_2023', 'DB_WindowsCA2023', 'Summary')
 $result | Add-Member -MemberType MemberSet -Name PSStandardMembers -Value ([System.Management.Automation.PSMemberInfo[]]@(
-    New-Object System.Management.Automation.PSPropertySet('DefaultDisplayPropertySet', $shown)))
+    [System.Management.Automation.PSPropertySet]::new('DefaultDisplayPropertySet', $shown)))
 
 function Format-YesNo($v) { if ($null -eq $v) { '-' } elseif ($v -is [bool]) { if ($v) { 'Yes' } else { 'No' } } else { [string]$v } }
 $lines = [ordered]@{
@@ -339,7 +339,7 @@ $todoHtml
 Free tool by <a href="https://fixmaple.com">Fixmaple</a> v$ToolVersion &middot; Fixmaple checks and fixes the common PC problems (internet, printer, sound, updates, slow PC) in a few clicks.</p>
 </div></body></html>
 "@
-    [System.IO.File]::WriteAllText($htmlPath, $html, (New-Object System.Text.UTF8Encoding($true)))
+    [System.IO.File]::WriteAllText($htmlPath, $html, ([System.Text.UTF8Encoding]::new($true)))
     Write-Host ''
     Write-Host "  Report: $htmlPath" -ForegroundColor DarkGray
     if ($Open) { Start-Process $htmlPath }
