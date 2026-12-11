@@ -1,9 +1,10 @@
 <#
 .SYNOPSIS
-    Checks whether this PC has the new 2023 Secure Boot certificates (the 2011 ones expire in 2026).
+    Checks whether this PC has the new 2023 Secure Boot certificates (the 2011 ones expired in 2026).
 
 .DESCRIPTION
-    Microsoft's original Secure Boot certificates from 2011 expire between June and October 2026.
+    Microsoft's original Secure Boot certificates from 2011 expired in 2026 (two in June, the Windows
+    Production PCA on 19 October).
     PCs that do not get the 2023 replacements keep starting, but they no longer receive security
     fixes for the Windows boot manager and Secure Boot.
 
@@ -74,7 +75,7 @@ param(
     [Parameter(DontShow = $true)][switch]$NoReport
 )
 
-$ToolVersion = '1.2.1'
+$ToolVersion = '1.2.2'
 if ($OutputPath -or $Open) { $Report = $true }
 if (-not $OutputPath) { $OutputPath = (Get-Location -PSProvider FileSystem).Path }
 
@@ -214,7 +215,7 @@ if ($firmware -eq 'Legacy') {
         $summary = 'Secure Boot is on, but the new 2023 certificates are not installed yet.'
         $todo.Add('Install all Windows updates (Settings > Windows Update) and restart the PC twice. Windows adds the certificates by itself on supported PCs.')
         $todo.Add('If they are still missing after that, look for a BIOS/UEFI update on the PC maker''s support page.')
-        $todo.Add('The PC keeps starting after the old certificates expire, but it no longer gets boot security fixes.')
+        $todo.Add('The old certificates have expired: the PC keeps starting, but it no longer gets boot security fixes.')
     }
     if (-not $svcKey) { $notes.Add('This Windows build does not know about the certificate update yet: install the latest Windows updates first.') }
 } else {
@@ -335,7 +336,7 @@ $noteHtml
 $todoHtml
 <h2>Details</h2>
 <table>$($rows -join '')</table>
-<p class="foot">Microsoft's 2011 Secure Boot certificates expire between June and October 2026 (KB5062710). This check is read-only: nothing was changed.<br>
+<p class="foot">Microsoft's 2011 Secure Boot certificates expired in June and October 2026 (KB5062710). This check is read-only: nothing was changed.<br>
 Free tool by <a href="https://fixmaple.com">Fixmaple</a> v$ToolVersion &middot; Fixmaple checks and fixes the common PC problems (internet, printer, sound, updates, slow PC) in a few clicks.</p>
 </div></body></html>
 "@

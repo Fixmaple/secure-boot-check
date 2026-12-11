@@ -2,7 +2,8 @@
 
 Does your Windows PC have the **new 2023 Secure Boot certificates**?
 
-Microsoft's original Secure Boot certificates from 2011 expire between **June and October 2026**.
+Microsoft's original Secure Boot certificates from 2011 **expired in 2026**: the KEK CA and the UEFI CA in June,
+the Windows Production PCA on 19 October.
 PCs that do not get the 2023 replacements keep starting, but they no longer receive security fixes
 for the Windows boot manager and Secure Boot. This free script tells you in plain words where your
 PC stands and what to do.
